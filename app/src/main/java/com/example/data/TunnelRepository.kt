@@ -15,7 +15,6 @@ import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.math.roundToInt
-import kotlin.random.Random
 
 private val Context.tunnelDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "pfive_tunnel_prefs"
@@ -30,7 +29,19 @@ data class PersistedTunnelState(
     val settings: TunnelSettings = TunnelSettings(),
 )
 
-class TunnelRepository(private val context: Context) {
+interface TunnelStore {
+    val stateFlow: Flow<PersistedTunnelState>
+    suspend fun setSelectedServerId(id: String)
+    suspend fun setSelectionMode(mode: SelectionMode)
+    suspend fun setRoutingMode(mode: RoutingMode)
+    suspend fun saveServers(servers: List<ServerNode>)
+    suspend fun saveRules(rules: List<TunnelRule>)
+    suspend fun saveSettings(settings: TunnelSettings)
+    suspend fun resetAll()
+    suspend fun measureServerLatency(node: ServerNode): Int?
+}
+
+class TunnelRepository(private val context: Context) : TunnelStore {
     private val moshi = Moshi.Builder().build()
     private val serverListType = Types.newParameterizedType(List::class.java, ServerNode::class.java)
     private val serverListAdapter = moshi.adapter<List<ServerNode>>(serverListType)
@@ -47,7 +58,7 @@ class TunnelRepository(private val context: Context) {
         val SETTINGS_JSON = stringPreferencesKey("settings_json")
     }
 
-    val stateFlow: Flow<PersistedTunnelState> = context.tunnelDataStore.data.map { prefs ->
+    override val stateFlow: Flow<PersistedTunnelState> = context.tunnelDataStore.data.map { prefs ->
         val servers = prefs[Keys.SERVERS_JSON]?.let { json ->
             runCatching { serverListAdapter.fromJson(json) }.getOrNull()
         }?.takeIf { it.isNotEmpty() } ?: DefaultTunnelData.servers
@@ -82,57 +93,48 @@ class TunnelRepository(private val context: Context) {
         )
     }
 
-    suspend fun setSelectedServerId(id: String) {
+    override suspend fun setSelectedServerId(id: String) {
         context.tunnelDataStore.edit { it[Keys.SELECTED_SERVER_ID] = id }
     }
 
-    suspend fun setSelectionMode(mode: SelectionMode) {
+    override suspend fun setSelectionMode(mode: SelectionMode) {
         context.tunnelDataStore.edit { it[Keys.SELECTION_MODE] = mode.name }
     }
 
-    suspend fun setRoutingMode(mode: RoutingMode) {
+    override suspend fun setRoutingMode(mode: RoutingMode) {
         context.tunnelDataStore.edit { it[Keys.ROUTING_MODE] = mode.name }
     }
 
-    suspend fun saveServers(servers: List<ServerNode>) {
+    override suspend fun saveServers(servers: List<ServerNode>) {
         val json = serverListAdapter.toJson(servers)
         context.tunnelDataStore.edit { it[Keys.SERVERS_JSON] = json }
     }
 
-    suspend fun saveRules(rules: List<TunnelRule>) {
+    override suspend fun saveRules(rules: List<TunnelRule>) {
         val json = ruleListAdapter.toJson(rules)
         context.tunnelDataStore.edit { it[Keys.RULES_JSON] = json }
     }
 
-    suspend fun saveSettings(settings: TunnelSettings) {
+    override suspend fun saveSettings(settings: TunnelSettings) {
         val json = settingsAdapter.toJson(settings)
         context.tunnelDataStore.edit { it[Keys.SETTINGS_JSON] = json }
     }
 
-    suspend fun resetAll() {
+    override suspend fun resetAll() {
         context.tunnelDataStore.edit { it.clear() }
     }
 
-    suspend fun measureServerLatency(node: ServerNode): Int? = withContext(Dispatchers.IO) {
-        if (node.host.isNotBlank()) {
-            return@withContext runCatching {
-                val start = System.nanoTime()
-                Socket().use { socket ->
-                    socket.connect(InetSocketAddress(node.host, node.port), 1500)
-                }
-                val elapsedMs = ((System.nanoTime() - start) / 1_000_000.0).roundToInt()
-                elapsedMs.coerceAtLeast(1)
-            }.getOrNull()
+    override suspend fun measureServerLatency(node: ServerNode): Int? = withContext(Dispatchers.IO) {
+        if (node.host.isBlank()) {
+            return@withContext null
         }
-
-        val base = when (node.id) {
-            "hk-01" -> 46
-            "sg-02" -> 69
-            "jp-03" -> 95
-            "us-04" -> null
-            else -> 64
-        } ?: return@withContext if (Random.nextFloat() < 0.25f) 210 else null
-
-        (base + Random.nextInt(-5, 7)).coerceAtLeast(12)
+        runCatching {
+            val start = System.nanoTime()
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(node.host, node.port), 1500)
+            }
+            val elapsedMs = ((System.nanoTime() - start) / 1_000_000.0).roundToInt()
+            elapsedMs.coerceAtLeast(1)
+        }.getOrNull()
     }
 }

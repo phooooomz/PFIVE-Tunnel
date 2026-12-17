@@ -33,7 +33,10 @@ class ExampleRobolectricTest {
     fun `power button toggles connection state and navigates across all four screens`() {
         composeTestRule.waitForIdle()
 
-        // Home screen starts connected
+        // Home screen starts disconnected by default
+        composeTestRule.onNodeWithTag("connection_state_text").assertTextEquals("ยังไม่ได้เชื่อมต่อ")
+        composeTestRule.onNodeWithTag("power_button").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("connection_state_text").assertTextEquals("เชื่อมต่อแล้ว")
         composeTestRule.onNodeWithTag("power_button").performClick()
         composeTestRule.waitForIdle()
@@ -47,13 +50,16 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("server_count_text").assertTextEquals("ทั้งหมด 1 รายการ")
 
-        // Navigate to Rules and switch routing mode
+        // Navigate to Rules, switch routing mode, and toggle rule switch
         composeTestRule.onNodeWithTag("nav_rules").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("segment_ตรง").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("routing_mode_desc")
             .assertTextEquals("ทุกการเชื่อมต่อผ่านทางตรง ไม่ใช้พร็อกซี")
+
+        composeTestRule.onNodeWithTag("rule_switch_rule-ai").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
 
         // Navigate to Settings and verify theme control is visible
         composeTestRule.onNodeWithTag("nav_settings").performClick()

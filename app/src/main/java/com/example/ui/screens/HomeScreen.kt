@@ -270,11 +270,18 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "เซิร์ฟเวอร์",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Normal),
-                    color = colors.muted,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "เซิร์ฟเวอร์",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Normal),
+                        color = colors.muted,
+                    )
+                    Text(
+                        text = "วัดการเชื่อมต่อ TCP ไปยัง host:port",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                }
                 UnderlinedTextButton(
                     text = if (uiState.isTestingPing) "กำลังทดสอบ…" else "ทดสอบทั้งหมด",
                     onClick = onTestAllPings,

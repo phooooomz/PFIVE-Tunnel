@@ -67,7 +67,7 @@ fun ServersScreen(
     onFilterChange: (ServerFilter) -> Unit,
     onSelectServer: (String) -> Unit,
     onTestAllPings: () -> Unit,
-    onAddServer: (code: String, name: String, protocol: String, host: String, port: Int) -> Unit,
+    onAddServer: (code: String, name: String, protocol: String, host: String, portText: String) -> String?,
     onDeleteServer: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -272,10 +272,12 @@ fun ServersScreen(
         // Helper Note
         item {
             Text(
-                text = "แตะเพื่อเลือกเซิร์ฟเวอร์ ค่าปิงคือเวลาตอบสนองล่าสุด",
+                text = "แตะเพื่อเลือกเซิร์ฟเวอร์ การทดสอบเป็นการวัดการเชื่อมต่อ TCP ไปยัง host:port",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.muted,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp),
+                modifier = Modifier
+                    .padding(horizontal = 4.dp, vertical = 14.dp)
+                    .testTag("servers_helper_note"),
             )
         }
     }
@@ -283,9 +285,12 @@ fun ServersScreen(
     if (showAddDialog) {
         AddServerDialog(
             onDismiss = { showAddDialog = false },
-            onConfirm = { code, name, protocol, host, port ->
-                onAddServer(code, name, protocol, host, port)
-                showAddDialog = false
+            onConfirm = { code, name, protocol, host, portText ->
+                val error = onAddServer(code, name, protocol, host, portText)
+                if (error == null) {
+                    showAddDialog = false
+                }
+                error
             },
         )
     }
@@ -294,13 +299,14 @@ fun ServersScreen(
 @Composable
 private fun AddServerDialog(
     onDismiss: () -> Unit,
-    onConfirm: (code: String, name: String, protocol: String, host: String, port: Int) -> Unit,
+    onConfirm: (code: String, name: String, protocol: String, host: String, portText: String) -> String?,
 ) {
     val colors = LocalTunnelColors.current
     var code by remember { mutableStateOf("TH") }
     var name by remember { mutableStateOf("") }
     var host by remember { mutableStateOf("") }
     var portText by remember { mutableStateOf("443") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
     val protocols = remember {
         listOf("VLESS · Reality", "Hysteria2", "Trojan", "Shadowsocks")
     }
@@ -330,29 +336,52 @@ private fun AddServerDialog(
                     )
                     OutlinedTextField(
                         value = name,
-                        onValueChange = { name = it },
+                        onValueChange = {
+                            name = it
+                            errorMessage = null
+                        },
                         label = { Text("ชื่อเซิร์ฟเวอร์") },
                         placeholder = { Text("Bangkok 01") },
                         singleLine = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("add_server_name_input"),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = host,
-                        onValueChange = { host = it },
-                        label = { Text("โฮสต์ / IP (ไม่บังคับ)") },
+                        onValueChange = {
+                            host = it
+                            errorMessage = null
+                        },
+                        label = { Text("โฮสต์ / IP") },
                         placeholder = { Text("1.1.1.1") },
                         singleLine = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("add_server_host_input"),
                     )
                     OutlinedTextField(
                         value = portText,
-                        onValueChange = { portText = it.filter(Char::isDigit).take(5) },
+                        onValueChange = {
+                            portText = it.filter(Char::isDigit).take(5)
+                            errorMessage = null
+                        },
                         label = { Text("พอร์ต") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.width(96.dp),
+                        modifier = Modifier
+                            .width(96.dp)
+                            .testTag("add_server_port_input"),
+                    )
+                }
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("add_server_error_text"),
                     )
                 }
                 Text(
@@ -396,13 +425,13 @@ private fun AddServerDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val port = portText.toIntOrNull()?.coerceIn(1, 65535) ?: 443
-                    onConfirm(code, name, selectedProtocol, host, port)
+                    errorMessage = onConfirm(code, name, selectedProtocol, host, portText)
                 },
-                enabled = name.isNotBlank(),
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("save_server_button"),
             ) {
-                Text("บันทึก", color = if (name.isNotBlank()) colors.ok else colors.muted)
+                Text("บันทึก", color = colors.ok)
             }
         },
         dismissButton = {

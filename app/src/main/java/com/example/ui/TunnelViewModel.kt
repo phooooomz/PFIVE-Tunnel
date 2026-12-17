@@ -1,19 +1,21 @@
 package com.example.ui
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.DefaultTunnelData
 import com.example.data.DnsPreset
-import com.example.data.RuleAction
 import com.example.data.RoutingMode
+import com.example.data.RuleAction
 import com.example.data.SelectionMode
 import com.example.data.ServerFilter
 import com.example.data.ServerNode
+import com.example.data.ServerValidationResult
 import com.example.data.TunnelDestination
-import com.example.data.TunnelRepository
 import com.example.data.TunnelRule
 import com.example.data.TunnelSettings
+import com.example.data.TunnelStore
+import com.example.data.TunnelValidators
+import com.example.data.ValidationResult
 import com.example.ui.theme.ThemePreference
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -25,15 +27,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
-import kotlin.math.roundToInt
-import kotlin.random.Random
 
 data class TunnelUiState(
     val currentTab: TunnelDestination = TunnelDestination.HOME,
-    val isConnected: Boolean = true,
-    val elapsedSeconds: Long = 42 * 60 + 17L,
-    val downloadSpeedMBps: Double = 12.4,
-    val uploadSpeedMBps: Double = 1.2,
+    val isConnected: Boolean = false,
+    val elapsedSeconds: Long = 0L,
+    val downloadSpeedMBps: Double = 0.0,
+    val uploadSpeedMBps: Double = 0.0,
     val isTestingPing: Boolean = false,
     val searchQuery: String = "",
     val serverFilter: ServerFilter = ServerFilter.ALL,
@@ -54,7 +54,7 @@ data class TunnelUiState(
         get() = servers.filter { node ->
             val matchesFilter = when (serverFilter) {
                 ServerFilter.ALL -> true
-                ServerFilter.FAST -> node.isFast || (node.pingMs != null && node.pingMs <= 80)
+                ServerFilter.FAST -> node.isFast || (node.host.isNotBlank() && node.pingMs != null && node.pingMs <= 80)
                 ServerFilter.REALITY -> node.isReality
             }
             val q = searchQuery.trim()
@@ -80,30 +80,25 @@ data class TunnelUiState(
         }
 
     val formattedDownload: String
-        get() = if (isConnected) {
-            String.format(Locale.US, "%.1f MB/s", downloadSpeedMBps)
-        } else {
-            "0.0 MB/s"
-        }
+        get() = String.format(Locale.US, "%.1f MB/s", if (isConnected) downloadSpeedMBps else 0.0)
 
     val formattedUpload: String
-        get() = if (isConnected) {
-            String.format(Locale.US, "%.1f MB/s", uploadSpeedMBps)
-        } else {
-            "0.0 MB/s"
-        }
+        get() = String.format(Locale.US, "%.1f MB/s", if (isConnected) uploadSpeedMBps else 0.0)
 
     val formattedAvgPing: String
-        get() = if (isConnected) {
-            selectedServer.pingMs?.let { "$it ms" } ?: "timeout"
-        } else {
-            "--"
+        get() = when {
+            !isConnected -> "--"
+            selectedServer.host.isBlank() -> "ไม่ได้ตั้งค่า"
+            selectedServer.pingMs != null -> "${selectedServer.pingMs} ms"
+            selectedServer.lastProbeFailed -> "timeout"
+            else -> "--"
         }
 }
 
-class TunnelViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = TunnelRepository(application.applicationContext)
-
+class TunnelViewModel(
+    private val repository: TunnelStore,
+    startTicker: Boolean = true,
+) : ViewModel() {
     private val _uiState = MutableStateFlow(TunnelUiState())
     val uiState: StateFlow<TunnelUiState> = _uiState.asStateFlow()
 
@@ -128,7 +123,9 @@ class TunnelViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
-        startStatsTicker()
+        if (startTicker) {
+            startStatsTicker()
+        }
     }
 
     private fun startStatsTicker() {
@@ -140,15 +137,7 @@ class TunnelViewModel(application: Application) : AndroidViewModel(application) 
                     if (!state.isConnected) {
                         state
                     } else {
-                        val nextDownload = (state.downloadSpeedMBps + Random.nextDouble(-0.9, 0.9))
-                            .coerceIn(8.2, 18.6)
-                        val nextUpload = (state.uploadSpeedMBps + Random.nextDouble(-0.2, 0.2))
-                            .coerceIn(0.6, 2.8)
-                        state.copy(
-                            elapsedSeconds = state.elapsedSeconds + 1L,
-                            downloadSpeedMBps = (nextDownload * 10).roundToInt() / 10.0,
-                            uploadSpeedMBps = (nextUpload * 10).roundToInt() / 10.0,
-                        )
+                        state.copy(elapsedSeconds = state.elapsedSeconds + 1L)
                     }
                 }
             }
@@ -164,9 +153,9 @@ class TunnelViewModel(application: Application) : AndroidViewModel(application) 
             val nextConnected = !state.isConnected
             state.copy(
                 isConnected = nextConnected,
-                elapsedSeconds = if (nextConnected) 0L else 0L,
-                downloadSpeedMBps = if (nextConnected) 12.4 else 0.0,
-                uploadSpeedMBps = if (nextConnected) 1.2 else 0.0,
+                elapsedSeconds = 0L,
+                downloadSpeedMBps = 0.0,
+                uploadSpeedMBps = 0.0,
             )
         }
     }
@@ -176,7 +165,7 @@ class TunnelViewModel(application: Application) : AndroidViewModel(application) 
         val next = if (current == SelectionMode.AUTO) SelectionMode.MANUAL else SelectionMode.AUTO
         val fastestId = if (next == SelectionMode.AUTO) {
             _uiState.value.servers
-                .filter { it.pingMs != null }
+                .filter { it.host.isNotBlank() && it.pingMs != null }
                 .minByOrNull { it.pingMs ?: Int.MAX_VALUE }
                 ?.id
         } else null
@@ -220,28 +209,40 @@ class TunnelViewModel(application: Application) : AndroidViewModel(application) 
         if (_uiState.value.isTestingPing) return
         viewModelScope.launch {
             _uiState.update { it.copy(isTestingPing = true) }
-            val currentServers = _uiState.value.servers
-            delay(650L)
-            val updated = currentServers.map { node ->
+            val snapshot = _uiState.value.servers
+            val probeResultsById = snapshot.map { node ->
                 async {
-                    val latency = repository.measureServerLatency(node)
-                    node.copy(pingMs = latency)
+                    node.id to repository.measureServerLatency(node)
                 }
-            }.awaitAll()
-            val fastestId = if (_uiState.value.selectionMode == SelectionMode.AUTO) {
-                updated
-                    .filter { it.pingMs != null }
-                    .minByOrNull { it.pingMs ?: Int.MAX_VALUE }
-                    ?.id
-            } else null
+            }.awaitAll().toMap()
+
+            var mergedServers: List<ServerNode> = emptyList()
+            var fastestId: String? = null
             _uiState.update { state ->
+                mergedServers = state.servers.map { latestNode ->
+                    if (probeResultsById.containsKey(latestNode.id)) {
+                        val latency = probeResultsById[latestNode.id]
+                        latestNode.copy(
+                            pingMs = latency,
+                            lastProbeFailed = latestNode.host.isNotBlank() && latency == null,
+                        )
+                    } else {
+                        latestNode
+                    }
+                }
+                fastestId = if (state.selectionMode == SelectionMode.AUTO) {
+                    mergedServers
+                        .filter { it.host.isNotBlank() && it.pingMs != null }
+                        .minByOrNull { it.pingMs ?: Int.MAX_VALUE }
+                        ?.id
+                } else null
                 state.copy(
-                    servers = updated,
+                    servers = mergedServers,
                     selectedServerId = fastestId ?: state.selectedServerId,
                     isTestingPing = false,
                 )
             }
-            repository.saveServers(updated)
+            repository.saveServers(mergedServers)
             if (fastestId != null) {
                 repository.setSelectedServerId(fastestId)
             }
@@ -253,41 +254,60 @@ class TunnelViewModel(application: Application) : AndroidViewModel(application) 
         name: String,
         protocol: String,
         host: String,
-        port: Int,
-    ) {
-        val cleanCode = code.trim().uppercase(Locale.US).take(3).ifBlank { "NV" }
-        val cleanName = name.trim().ifBlank { return }
-        val cleanProto = protocol.trim().ifBlank { "VLESS · Reality" }
+        portText: String,
+    ): String? {
+        val validated = when (
+            val result = TunnelValidators.validateServerInput(code, name, protocol, host, portText)
+        ) {
+            is ServerValidationResult.Error -> return result.message
+            is ServerValidationResult.Valid -> result.value
+        }
+
         val newServer = ServerNode(
-            id = "custom-${System.currentTimeMillis()}",
-            code = cleanCode,
-            name = cleanName,
-            protocol = cleanProto,
-            subDetail = if (host.isNotBlank()) "${host.trim()}:$port" else "กำหนดเอง",
-            host = host.trim(),
-            port = port,
-            pingMs = if (host.isBlank()) 54 else null,
-            isFast = host.isBlank(),
-            isReality = cleanProto.contains("Reality", ignoreCase = true),
+            id = "custom-${System.currentTimeMillis()}-${_uiState.value.servers.size}",
+            code = validated.code,
+            name = validated.name,
+            protocol = validated.protocol,
+            subDetail = "${validated.host}:${validated.port}",
+            host = validated.host,
+            port = validated.port,
+            pingMs = null,
+            lastProbeFailed = false,
+            isFast = false,
+            isReality = validated.protocol.contains("Reality", ignoreCase = true),
             isCustom = true,
         )
-        val updated = _uiState.value.servers + newServer
-        _uiState.update {
-            it.copy(
-                servers = updated,
+        var latestServers: List<ServerNode> = emptyList()
+        _uiState.update { state ->
+            latestServers = state.servers + newServer
+            state.copy(
+                servers = latestServers,
                 selectedServerId = newServer.id,
+                selectionMode = SelectionMode.MANUAL,
             )
         }
         viewModelScope.launch {
-            repository.saveServers(updated)
+            repository.saveServers(latestServers)
             repository.setSelectedServerId(newServer.id)
-            if (newServer.host.isNotBlank()) {
-                val latency = repository.measureServerLatency(newServer)
-                val withPing = updated.map { if (it.id == newServer.id) it.copy(pingMs = latency) else it }
-                _uiState.update { it.copy(servers = withPing) }
-                repository.saveServers(withPing)
+            repository.setSelectionMode(SelectionMode.MANUAL)
+            val latency = repository.measureServerLatency(newServer)
+            var updatedAfterProbe: List<ServerNode> = emptyList()
+            _uiState.update { state ->
+                updatedAfterProbe = state.servers.map { node ->
+                    if (node.id == newServer.id) {
+                        node.copy(
+                            pingMs = latency,
+                            lastProbeFailed = latency == null,
+                        )
+                    } else {
+                        node
+                    }
+                }
+                state.copy(servers = updatedAfterProbe)
             }
+            repository.saveServers(updatedAfterProbe)
         }
+        return null
     }
 
     fun deleteServer(serverId: String) {
@@ -328,11 +348,14 @@ class TunnelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addCustomRule(pattern: String, action: RuleAction) {
+    fun addCustomRule(pattern: String, action: RuleAction): String? {
         val cleanPattern = pattern.trim()
-        if (cleanPattern.isBlank()) return
+        when (val result = TunnelValidators.validateRulePattern(cleanPattern)) {
+            is ValidationResult.Error -> return result.message
+            ValidationResult.Valid -> Unit
+        }
         val badge = when {
-            cleanPattern.any { it.isDigit() } && cleanPattern.contains(".") -> "IP"
+            cleanPattern.any { it.isDigit() } && (cleanPattern.contains('.') || cleanPattern.contains(':')) -> "IP"
             action == RuleAction.BLOCK -> "BK"
             action == RuleAction.DIRECT -> "D"
             else -> "PX"
@@ -343,7 +366,7 @@ class TunnelViewModel(application: Application) : AndroidViewModel(application) 
             RuleAction.BLOCK -> "ปฏิเสธการเชื่อมต่อ"
         }
         val newRule = TunnelRule(
-            id = "custom-rule-${System.currentTimeMillis()}",
+            id = "custom-rule-${System.currentTimeMillis()}-${_uiState.value.rules.size}",
             badge = badge,
             title = cleanPattern,
             subtitle = "$cleanPattern · $actionDesc",
@@ -356,6 +379,7 @@ class TunnelViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repository.saveRules(updated)
         }
+        return null
     }
 
     fun deleteRule(ruleId: String) {

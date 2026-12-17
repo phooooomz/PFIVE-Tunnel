@@ -26,9 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.TunnelDestination
+import com.example.data.TunnelRepository
 import com.example.ui.TunnelViewModel
 import com.example.ui.components.FloatingPillNavBar
 import com.example.ui.screens.HomeScreen
@@ -49,11 +52,20 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun PfiveTunnelApp(
-    viewModel: TunnelViewModel = viewModel(),
-) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+fun PfiveTunnelApp() {
     val context = LocalContext.current
+    val appContext = context.applicationContext
+    val viewModel: TunnelViewModel = viewModel(
+        factory = remember(appContext) {
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return TunnelViewModel(TunnelRepository(appContext)) as T
+                }
+            }
+        },
+    )
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val systemReduceMotion = remember(context) {
         runCatching {
             Settings.Global.getFloat(

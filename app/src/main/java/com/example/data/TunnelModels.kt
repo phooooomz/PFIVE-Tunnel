@@ -50,6 +50,7 @@ data class ServerNode(
     val host: String = "",
     val port: Int = 443,
     val pingMs: Int? = null,
+    val lastProbeFailed: Boolean = false,
     val isFast: Boolean = false,
     val isReality: Boolean = false,
     val isCustom: Boolean = false,
@@ -58,10 +59,15 @@ data class ServerNode(
         get() = if (subDetail.isNullOrBlank()) protocol else "$protocol · $subDetail"
 
     val pingLabel: String
-        get() = pingMs?.let { "$it ms" } ?: "timeout"
+        get() = when {
+            host.isBlank() -> "ไม่ได้ตั้งค่า"
+            pingMs != null -> "$pingMs ms"
+            lastProbeFailed -> "timeout"
+            else -> "ยังไม่ได้วัด"
+        }
 
     val isGoodPing: Boolean
-        get() = pingMs != null && pingMs <= 60
+        get() = host.isNotBlank() && pingMs != null && pingMs <= 60
 }
 
 @JsonClass(generateAdapter = true)
@@ -77,7 +83,7 @@ data class TunnelRule(
 
 @JsonClass(generateAdapter = true)
 data class TunnelSettings(
-    val autoConnect: Boolean = true,
+    val autoConnect: Boolean = false,
     val tunMode: Boolean = true,
     val bypassLan: Boolean = true,
     val ipv6Enabled: Boolean = false,
@@ -95,7 +101,7 @@ object DefaultTunnelData {
             name = "Hong Kong 01",
             protocol = "VLESS · Reality",
             subDetail = "2 วัน",
-            pingMs = 48,
+            pingMs = null,
             isFast = true,
             isReality = true,
         ),
@@ -104,7 +110,7 @@ object DefaultTunnelData {
             code = "SG",
             name = "Singapore 02",
             protocol = "Hysteria2",
-            pingMs = 71,
+            pingMs = null,
             isFast = true,
             isReality = false,
         ),
@@ -113,7 +119,7 @@ object DefaultTunnelData {
             code = "JP",
             name = "Tokyo 03",
             protocol = "Trojan",
-            pingMs = 96,
+            pingMs = null,
             isFast = false,
             isReality = false,
         ),

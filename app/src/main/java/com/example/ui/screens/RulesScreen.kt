@@ -34,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -61,7 +60,7 @@ fun RulesScreen(
     onBack: () -> Unit,
     onRoutingModeChange: (RoutingMode) -> Unit,
     onToggleRule: (String) -> Unit,
-    onAddCustomRule: (pattern: String, action: RuleAction) -> Unit,
+    onAddCustomRule: (pattern: String, action: RuleAction) -> String?,
     onDeleteRule: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -242,8 +241,11 @@ fun RulesScreen(
         AddRuleDialog(
             onDismiss = { showAddDialog = false },
             onConfirm = { pattern, action ->
-                onAddCustomRule(pattern, action)
-                showAddDialog = false
+                val error = onAddCustomRule(pattern, action)
+                if (error == null) {
+                    showAddDialog = false
+                }
+                error
             },
         )
     }
@@ -260,8 +262,7 @@ private fun RuleRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .semantics(mergeDescendants = false) {},
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -336,11 +337,12 @@ private fun RuleRow(
 @Composable
 private fun AddRuleDialog(
     onDismiss: () -> Unit,
-    onConfirm: (pattern: String, action: RuleAction) -> Unit,
+    onConfirm: (pattern: String, action: RuleAction) -> String?,
 ) {
     val colors = LocalTunnelColors.current
     var pattern by remember { mutableStateOf("") }
     var action by remember { mutableStateOf(RuleAction.PROXY) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -358,11 +360,26 @@ private fun AddRuleDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = pattern,
-                    onValueChange = { pattern = it },
+                    onValueChange = {
+                        pattern = it
+                        errorMessage = null
+                    },
                     label = { Text("โดเมน หรือ CIDR IP") },
                     placeholder = { Text("example.com หรือ 10.0.0.0/8") },
+                    isError = errorMessage != null,
+                    supportingText = if (errorMessage != null) {
+                        {
+                            Text(
+                                text = errorMessage ?: "",
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.testTag("add_rule_error_text"),
+                            )
+                        }
+                    } else null,
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_rule_pattern_input"),
                 )
                 Text(
                     text = "การจัดการเส้นทาง",
@@ -383,17 +400,20 @@ private fun AddRuleDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(pattern, action) },
-                enabled = pattern.isNotBlank(),
-                modifier = Modifier.heightIn(min = 48.dp),
+                onClick = { errorMessage = onConfirm(pattern, action) },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_add_rule_button"),
             ) {
-                Text("เพิ่มกฎ", color = if (pattern.isNotBlank()) colors.ok else colors.muted)
+                Text("เพิ่มกฎ", color = colors.ok)
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("cancel_add_rule_button"),
             ) {
                 Text("ยกเลิก", color = colors.muted)
             }

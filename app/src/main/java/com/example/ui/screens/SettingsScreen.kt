@@ -112,7 +112,7 @@ fun SettingsScreen(
                 SettingSwitchRow(
                     badge = "TN",
                     title = "โหมด TUN (VPN)",
-                    subtitle = "ส่งทราฟฟิกทั้งอุปกรณ์ผ่านอุโมงค์",
+                    subtitle = "ยังไม่มีผล · รอเชื่อมต่อ VpnService และ sing-box",
                     checked = settings.tunMode,
                     onCheckedChange = { enabled ->
                         onUpdateSettings { it.copy(tunMode = enabled) }
@@ -123,7 +123,7 @@ fun SettingsScreen(
                 SettingSwitchRow(
                     badge = "LN",
                     title = "ยกเว้นเครือข่ายภายใน",
-                    subtitle = "ไม่ต้องผ่านพร็อกซีสำหรับ LAN",
+                    subtitle = "ยังไม่มีผล · รอเชื่อมต่อ sing-box",
                     checked = settings.bypassLan,
                     onCheckedChange = { enabled ->
                         onUpdateSettings { it.copy(bypassLan = enabled) }
@@ -159,7 +159,7 @@ fun SettingsScreen(
                             color = colors.text,
                         )
                         Text(
-                            text = "${settings.dnsPreset.label} · ${settings.dnsPreset.address}",
+                            text = "${settings.dnsPreset.label} · ${settings.dnsPreset.address} (ยังไม่มีผล)",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.muted,
                         )
@@ -173,7 +173,7 @@ fun SettingsScreen(
                 SettingSwitchRow(
                     badge = "V6",
                     title = "รองรับ IPv6",
-                    subtitle = "อนุญาตการเชื่อมต่อผ่าน IPv6",
+                    subtitle = "ยังไม่มีผล · รอเชื่อมต่อ sing-box",
                     checked = settings.ipv6Enabled,
                     onCheckedChange = { enabled ->
                         onUpdateSettings { it.copy(ipv6Enabled = enabled) }
@@ -184,7 +184,7 @@ fun SettingsScreen(
                 SettingSwitchRow(
                     badge = "MX",
                     title = "รวมการเชื่อมต่อ (Mux)",
-                    subtitle = "ลดความหน่วงเมื่อเปิดหลายหน้าพร้อมกัน",
+                    subtitle = "ยังไม่มีผล · รอเชื่อมต่อ sing-box",
                     checked = settings.muxEnabled,
                     onCheckedChange = { enabled ->
                         onUpdateSettings { it.copy(muxEnabled = enabled) }
