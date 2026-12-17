@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Pfive Tunnel Client · v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F6F6F4;
+    --surface: #FFFFFF;
+    --text: #161616;
+    --muted: #5F5F5F;          /* 6.1:1 on bg, passes 4.5:1 */
+    --line: #E6E6E3;
+    --accent: #161616;
+    --on-accent: #F6F6F4;
+    --ok: #1F7A50;             /* 5.3:1 on white */
+    --focus: #161616;
+    --radius: 18px;
+    --tap: 48px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0E0E0F; --surface: #17171A; --text: #F2F2F2;
+      --muted: #A3A3A8; --line: #2A2A2F; --accent: #F2F2F2; --on-accent: #0E0E0F;
+      --ok: #4CC68E; --focus: #F2F2F2;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Kanit', system-ui, sans-serif; font-size: 16px; line-height: 1.5;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 24px;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 12px; }
+  button:active { transform: scale(.98); }
+
+  .phone {
+    width: 390px; max-width: 100%; height: 820px; max-height: calc(100vh - 48px);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 36px;
+    display: flex; flex-direction: column; overflow: hidden; position: relative;
+  }
+  header {
+    padding: 24px 24px 8px; display: flex; justify-content: space-between; align-items: center;
+  }
+  h1 { font-size: 22px; font-weight: 500; letter-spacing: -.01em; }
+  .chip {
+    min-height: 36px; padding: 6px 14px; font-size: 14px; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  }
+
+  main { flex: 1; overflow-y: auto; padding: 0 20px 112px; scrollbar-width: none; }
+  main::-webkit-scrollbar { display: none; }
+
+  /* Hero: one primary action */
+  .hero { display: flex; flex-direction: column; align-items: center; padding: 24px 0 28px; }
+  .power {
+    width: 176px; height: 176px; border-radius: 50%;
+    background: var(--surface); border: 1px solid var(--line);
+    display: grid; place-items: center;
+    transition: border-color .2s ease, box-shadow .3s ease, transform .15s ease;
+  }
+  .power.on { border-color: var(--ok); box-shadow: 0 0 0 12px color-mix(in srgb, var(--ok) 10%, transparent); }
+  .power svg { width: 48px; height: 48px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; }
+  .power.on svg { color: var(--ok); }
+  .state { margin-top: 20px; font-size: 20px; font-weight: 500; }
+  .meta { font-size: 14px; color: var(--muted); font-weight: 300; font-variant-numeric: tabular-nums; }
+
+  /* Stats: quiet, one row */
+  .stats {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+    margin-bottom: 28px; overflow: hidden;
+  }
+  .stat { padding: 14px 12px; }
+  .stat + .stat { border-left: 1px solid var(--line); }
+  .stat span { display: block; font-size: 13px; color: var(--muted); font-weight: 300; }
+  .stat b { display: block; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+  .section-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin: 0 4px 10px; font-size: 14px; color: var(--muted);
+  }
+  .text-btn { min-height: 36px; padding: 0 4px; font-size: 14px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+
+  .list { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .server {
+    width: 100%; min-height: var(--tap); display: flex; align-items: center; gap: 14px;
+    padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--line);
+    transition: background .15s ease;
+  }
+  .server:last-child { border-bottom: 0; }
+  .server:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
+  .code {
+    width: 40px; height: 40px; border-radius: 12px; background: var(--bg);
+    display: grid; place-items: center; font-size: 13px; font-weight: 500; flex-shrink: 0;
+  }
+  .info { flex: 1; min-width: 0; }
+  .name { font-size: 16px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .proto { font-size: 13px; color: var(--muted); font-weight: 300; }
+  .ping { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ping.good { color: var(--ok); font-weight: 500; }
+  .dot {
+    width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--muted); flex-shrink: 0;
+  }
+  .server[aria-checked="true"] .dot { border: 6px solid var(--accent); }
+  .server[aria-checked="true"] .name::after { content: ""; }
+
+  /* Bottom nav: 4 items, icon + label */
+  nav {
+    position: absolute; left: 16px; right: 16px; bottom: 16px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 24px;
+    display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.05);
+  }
+  nav button {
+    min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; font-size: 12px; color: var(--muted); border-radius: 18px;
+  }
+  nav button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  nav button[aria-current="page"] { color: var(--on-accent); background: var(--accent); font-weight: 500; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="phone">
+  <header>
+    <h1>Pfive Tunnel</h1>
+    <button class="chip" id="modeChip" aria-label="โหมดการเลือกเซิร์ฟเวอร์ ตอนนี้เป็น อัตโนมัติ">อัตโนมัติ</button>
+  </header>
+
+  <main>
+    <section class="hero" aria-live="polite">
+      <button class="power" id="power" aria-pressed="true" aria-label="การเชื่อมต่อ เปิดอยู่ แตะเพื่อปิด">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+      </button>
+      <div class="state" id="state">เชื่อมต่อแล้ว</div>
+      <div class="meta" id="meta">00:42:17 · Hong Kong 01</div>
+    </section>
+
+    <section class="stats" aria-label="สถิติการใช้งาน">
+      <div class="stat"><span>ดาวน์โหลด</span><b>12.4 MB/s</b></div>
+      <div class="stat"><span>อัปโหลด</span><b>1.2 MB/s</b></div>
+      <div class="stat"><span>ปิงเฉลี่ย</span><b>48 ms</b></div>
+    </section>
+
+    <div class="section-head">
+      <span id="listTitle">เซิร์ฟเวอร์</span>
+      <button class="text-btn" id="testAll">ทดสอบทั้งหมด</button>
+    </div>
+    <div class="list" role="radiogroup" aria-labelledby="listTitle">
+      <button class="server" role="radio" aria-checked="true" data-ping="48">
+        <span class="code">HK</span>
+        <span class="info"><span class="name" style="display:block">Hong Kong 01</span><span class="proto">VLESS · Reality</span></span>
+        <span class="ping good">48 ms</span><span class="dot"></span>
+      </button>
+      <button class="server" role="radio" aria-checked="false" data-ping="71">
+        <span class="code">SG</span>
+        <span class="info"><span class="name" style="display:block">Singapore 02</span><span class="proto">Hysteria2</span></span>
+        <span class="ping">71 ms</span><span class="dot"></span>
+      </button>
+      <button class="server" role="radio" aria-checked="false" data-ping="96">
+        <span class="code">JP</span>
+        <span class="info"><span class="name" style="display:block">Tokyo 03</span><span class="proto">Trojan</span></span>
+        <span class="ping">96 ms</span><span class="dot"></span>
+      </button>
+      <button class="server" role="radio" aria-checked="false" data-ping="210">
+        <span class="code">US</span>
+        <span class="info"><span class="name" style="display:block">Los Angeles 04</span><span class="proto">Shadowsocks</span></span>
+        <span class="ping">210 ms</span><span class="dot"></span>
+      </button>
+    </div>
+  </main>
+
+  <nav aria-label="เมนูหลัก">
+    <button aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>หน้าหลัก
+    </button>
+    <button>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg>เซิร์ฟเวอร์
+    </button>
+    <button>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/></svg>กฎ
+    </button>
+    <button>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>ตั้งค่า
+    </button>
+  </nav>
+</div>
+
+<script>
+  const power = document.getElementById('power');
+  const state = document.getElementById('state');
+  const meta = document.getElementById('meta');
+  let on = true;
+
+  power.addEventListener('click', () => {
+    on = !on;
+    power.classList.toggle('on', on);
+    power.setAttribute('aria-pressed', on);
+    power.setAttribute('aria-label', on ? 'การเชื่อมต่อ เปิดอยู่ แตะเพื่อปิด' : 'การเชื่อมต่อ ปิดอยู่ แตะเพื่อเชื่อมต่อ');
+    state.textContent = on ? 'เชื่อมต่อแล้ว' : 'ยังไม่ได้เชื่อมต่อ';
+    meta.textContent = on ? '00:00:00 · Hong Kong 01' : 'แตะเพื่อเชื่อมต่อ';
+  });
+
+  const servers = document.querySelectorAll('.server');
+  servers.forEach(s => s.addEventListener('click', () => {
+    servers.forEach(x => x.setAttribute('aria-checked', 'false'));
+    s.setAttribute('aria-checked', 'true');
+    meta.textContent = (on ? '00:00:00 · ' : 'แตะเพื่อเชื่อมต่อ · ') + s.querySelector('.name').textContent;
+  }));
+
+  const navBtns = document.querySelectorAll('nav button');
+  navBtns.forEach(b => b.addEventListener('click', () => {
+    navBtns.forEach(x => x.removeAttribute('aria-current'));
+    b.setAttribute('aria-current', 'page');
+  }));
+</script>
+</body>
+</html>

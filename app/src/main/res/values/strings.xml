@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Pfive Tunnel</string>
+    <string name="nav_home">หน้าหลัก</string>
+    <string name="nav_servers">เซิร์ฟเวอร์</string>
+    <string name="nav_rules">กฎ</string>
+    <string name="nav_settings">ตั้งค่า</string>
+</resources>

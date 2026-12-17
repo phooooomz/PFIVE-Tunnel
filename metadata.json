@@ -1,0 +1,6 @@
+{
+  "name": "Pfive Tunnel",
+  "description": "Minimalist Thai proxy & tunnel client with Kanit typography, server latency testing, routing rules, and adaptive light/dark themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
